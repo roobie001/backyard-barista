@@ -40,7 +40,7 @@ function fallback(input: BaristaInput): Recommendation {
     tastingNotes: notes,
     baristaPitch: `${name} meets your ${mood.toLowerCase()} with a ${flavor.toLowerCase()} cup that feels just right. Brewed as a ${method}, it brings a little more intention to your day.`,
     brewSpecs: { grindSize: /espresso/i.test(method) ? "Fine" : /french press/i.test(method) ? "Coarse" : "Medium-fine", waterTemp: "94°C / 201°F", ratio: /espresso/i.test(method) ? "1:2" : "1:16", brewTimeSeconds },
-    customOrderItem: { name, milk: "Oat milk", sweetness: sweet ? "Light honey" : "Unsweetened", price: 5.5 },
+    customOrderItem: { name, milk: "Oat milk", sweetness: sweet ? "Light honey" : "Unsweetened", price: 5500 },
   };
 }
 
@@ -56,7 +56,7 @@ const schema = {
       grindSize: { type: Type.STRING }, waterTemp: { type: Type.STRING }, ratio: { type: Type.STRING }, brewTimeSeconds: { type: Type.INTEGER },
     }, required: ["grindSize", "waterTemp", "ratio", "brewTimeSeconds"] },
     customOrderItem: { type: Type.OBJECT, properties: {
-      name: { type: Type.STRING }, milk: { type: Type.STRING }, sweetness: { type: Type.STRING }, price: { type: Type.NUMBER },
+      name: { type: Type.STRING }, milk: { type: Type.STRING }, sweetness: { type: Type.STRING }, price: { type: Type.INTEGER, minimum: 4500, maximum: 7500 },
     }, required: ["name", "milk", "sweetness", "price"] },
   },
   required: ["drinkName", "roastOrigin", "roastLevel", "tastingNotes", "baristaPitch", "brewSpecs", "customOrderItem"],
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
   try {
     if (!process.env.GEMINI_API_KEY) throw new Error("Gemini API key is not configured");
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    const prompt = `You are a warm, knowledgeable specialty coffee barista. Create a practical, appealing recommendation. Mood: ${input.mood || "Morning Focus"}. Brew method: ${input.brewMethod || "V60 Pour-Over"}. Flavor: ${input.flavorNote || "Caramel & Smooth"}. Customer note: ${input.prompt || "No extra notes"}. Return exactly the requested schema. Keep baristaPitch to exactly two punchy sentences. Return exactly three tasting notes. Keep brewTimeSeconds between 20 and 360.`;
+    const prompt = `You are a warm, knowledgeable Nigerian specialty coffee barista. Create a practical, appealing recommendation. Mood: ${input.mood || "Morning Focus"}. Brew method: ${input.brewMethod || "V60 Pour-Over"}. Flavor: ${input.flavorNote || "Caramel & Smooth"}. Customer note: ${input.prompt || "No extra notes"}. Return exactly the requested schema. Keep baristaPitch to exactly two punchy sentences. Return exactly three tasting notes. Keep brewTimeSeconds between 20 and 360. Set customOrderItem.price to an integer from 4500 through 7500, in Nigerian naira (no currency symbol). You may recommend Nigerian coffee from the Mambilla Plateau.`;
     for (const model of ["gemini-3.8-flash", "gemini-2.5-flash"]) {
       try {
         const response = await ai.models.generateContent({
@@ -86,7 +86,8 @@ export async function POST(request: NextRequest) {
         if (!result.drinkName || !result.brewSpecs || !Array.isArray(result.tastingNotes)) throw new Error("Invalid recommendation");
         result.tastingNotes = result.tastingNotes.slice(0, 3) as [string, string, string];
         result.brewSpecs.brewTimeSeconds = Math.min(360, Math.max(20, Math.round(result.brewSpecs.brewTimeSeconds)));
-        result.customOrderItem.price = 5.5;
+        const requestedPrice = Number(result.customOrderItem.price);
+        result.customOrderItem.price = Number.isFinite(requestedPrice) ? Math.min(7500, Math.max(4500, Math.round(requestedPrice))) : 5500;
         return NextResponse.json(result);
       } catch (error) {
         if (model === "gemini-2.5-flash") throw error;
